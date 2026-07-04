@@ -1,0 +1,133 @@
+import { useState } from "react";
+import type { HijackRule } from "../types";
+
+interface Props {
+  rules: HijackRule[];
+  onAddRule: (rule: HijackRule) => void;
+  onDeleteRule: (id: string) => void;
+  hijacking: boolean;
+  onStart: () => void;
+  onStop: () => void;
+  disabled: boolean;
+}
+
+let nextId = 1;
+
+export function HijackRules({ rules, onAddRule, onDeleteRule, hijacking, onStart, onStop, disabled }: Props) {
+  const [cmdId, setCmdId] = useState("");
+  const [action, setAction] = useState<"pass" | "modify" | "drop">("pass");
+  const [bodyHex, setBodyHex] = useState("");
+
+  const handleAdd = () => {
+    const num = parseInt(cmdId, 10);
+    if (isNaN(num) || num <= 0) return;
+    if (action === "modify" && !bodyHex.trim()) return;
+
+    onAddRule({
+      id: `rule_${nextId++}`,
+      cmdId: num,
+      action,
+      bodyHex: action === "modify" ? bodyHex.trim().replace(/\s/g, "") : undefined,
+    });
+    setCmdId("");
+    setBodyHex("");
+  };
+
+  const canAdd = cmdId.trim() && parseInt(cmdId, 10) > 0 && (action !== "modify" || bodyHex.trim());
+
+  return (
+    <div className="hijack-rules">
+      {/* 添加规则表单 */}
+      <div className="rule-form">
+        <h3>添加劫持规则</h3>
+        <div className="form-row">
+          <label>
+            cmdId
+            <input
+              type="number"
+              value={cmdId}
+              onChange={(e) => setCmdId(e.target.value)}
+              placeholder="例如 1001"
+              disabled={hijacking}
+            />
+          </label>
+
+          <label>
+            动作
+            <select value={action} onChange={(e) => setAction(e.target.value as any)} disabled={hijacking}>
+              <option value="pass">放行</option>
+              <option value="modify">修改</option>
+              <option value="drop">丢弃</option>
+            </select>
+          </label>
+
+          {action === "modify" && (
+            <label>
+              修改后 Body (hex)
+              <input
+                type="text"
+                value={bodyHex}
+                onChange={(e) => setBodyHex(e.target.value)}
+                placeholder="输入替换 body 的 hex"
+                disabled={hijacking}
+              />
+            </label>
+          )}
+
+          <button onClick={handleAdd} disabled={!canAdd || hijacking}>
+            + 添加
+          </button>
+        </div>
+      </div>
+
+      {/* 规则列表 */}
+      <div className="rule-list">
+        <h3>
+          劫持规则 ({rules.length})
+          <span className="controls">
+            {!hijacking ? (
+              <button className="btn-start" onClick={onStart} disabled={disabled || rules.length === 0}>
+                启动劫持
+              </button>
+            ) : (
+              <button className="btn-stop" onClick={onStop}>
+                停止劫持
+              </button>
+            )}
+          </span>
+        </h3>
+
+        {rules.length === 0 ? (
+          <p className="empty-hint">暂无规则，请添加至少一条规则后启动劫持</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>cmdId</th>
+                <th>动作</th>
+                <th>Body</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rules.map((rule) => (
+                <tr key={rule.id}>
+                  <td>{rule.cmdId}</td>
+                  <td className={`action-${rule.action}`}>{rule.action === "pass" ? "放行" : rule.action === "modify" ? "修改" : "丢弃"}</td>
+                  <td className="body-cell">{rule.bodyHex ? <code>{rule.bodyHex}</code> : "—"}</td>
+                  <td>
+                    {!hijacking && (
+                      <button className="btn-delete" onClick={() => onDeleteRule(rule.id)}>
+                        删除
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
