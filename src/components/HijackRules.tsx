@@ -5,13 +5,14 @@ interface Props {
   rules: HijackRule[];
   onAddRule: (rule: HijackRule) => void;
   onDeleteRule: (id: string) => void;
+  onUpdateRule: (id: string, action: HijackRule["action"], bodyHex?: string) => void;
   hijacking: boolean;
   onStart: () => void;
   onStop: () => void;
   disabled: boolean;
 }
 
-export function HijackRules({ rules, onAddRule, onDeleteRule, hijacking, onStart, onStop, disabled }: Props) {
+export function HijackRules({ rules, onAddRule, onDeleteRule, onUpdateRule, hijacking, onStart, onStop, disabled }: Props) {
   const [cmdId, setCmdId] = useState("");
   const [action, setAction] = useState<"pass" | "modify" | "drop">("pass");
   const [bodyHex, setBodyHex] = useState("");
@@ -111,8 +112,29 @@ export function HijackRules({ rules, onAddRule, onDeleteRule, hijacking, onStart
               {rules.map((rule) => (
                 <tr key={rule.id}>
                   <td>{rule.cmdId}</td>
-                  <td className={`action-${rule.action}`}>{rule.action === "pass" ? "放行" : rule.action === "modify" ? "修改" : "丢弃"}</td>
-                  <td className="body-cell">{rule.bodyHex ? <code>{rule.bodyHex}</code> : "—"}</td>
+                  <td className={`action-${rule.action}`}>
+                    {!hijacking ? (
+                      <select
+                        value={rule.action}
+                        onChange={(e) => onUpdateRule(rule.id, e.target.value as HijackRule["action"], rule.bodyHex)}
+                        className="inline-select"
+                      >
+                        <option value="pass">放行</option>
+                        <option value="modify">修改</option>
+                        <option value="drop">丢弃</option>
+                      </select>
+                    ) : (
+                      rule.action === "pass" ? "放行" : rule.action === "modify" ? "修改" : "丢弃"
+                    )}
+                  </td>
+                  <td className="body-cell">
+                    {rule.action === "modify" && !hijacking ? (
+                      <input className="inline-body" value={rule.bodyHex ?? ""}
+                        onChange={(e) => onUpdateRule(rule.id, rule.action, e.target.value)} />
+                    ) : rule.bodyHex ? (
+                      <code>{rule.bodyHex}</code>
+                    ) : "—"}
+                  </td>
                   <td>
                     {!hijacking && (
                       <button className="btn-delete" onClick={() => onDeleteRule(rule.id)}>

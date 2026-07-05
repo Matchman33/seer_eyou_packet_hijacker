@@ -21,12 +21,53 @@ export default function App() {
   // 初始化：从插件存储读取规则
   useEffect(() => {
     const storage = getStorage();
+    if (!storage) return;
+    storage.get(STORAGE_KEY).then((saved) => {
+      if (Array.isArray(saved) && saved.length > 0) {
+        setRules(saved);
+      }
+    });
+  }, []);
+
+  // 添加规则
+  const handleAddRule = useCallback((rule: HijackRule) => {
+    setRules((prev) => [...prev, rule]);
+  }, []);
+
+  // 删除规则
+  const handleDeleteRule = useCallback((id: string) => {
+    setRules((prev) => prev.filter((r) => r.id !== id));
+  }, []);
+
+  // 更新规则操作类型
+  const handleUpdateRule = useCallback(
+    (id: string, action: HijackRule["action"], bodyHex?: string) => {
+      setRules((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                action,
+                bodyHex:
+                  action === "modify" ? bodyHex?.replace(/\s/g, "") : undefined,
+              }
+            : r,
+        ),
+      );
+    },
+    [],
+  );
+
+  // 启动劫持
+  const handleStart = useCallback(() => {
+    if (rulesRef.current.length === 0) return;
     const game = getGame();
-    // 先订阅拦截事件，再启动劫持（避免 DLL 先拦截但客户端还没注册监听）
+    const cmdIds = [...new Set(rulesRef.current.map((r) => r.cmdId))];
+
+    // 先订阅拦截事件（此时 TCP 已就绪，sendRegister 不会被丢弃）
     game.on("game.packet.recv.intercepted", (data: any) => {
       const { id, cmdId, packet } = data;
       const rule = rulesRef.current.find((r) => r.cmdId === cmdId);
-
       if (!rule) return;
 
       try {
@@ -56,41 +97,13 @@ export default function App() {
         );
       } catch (err: any) {
         const entry: InterceptLogEntry = {
-          id,
-          timestamp: Date.now(),
-          cmdId,
-          action: rule.action,
-          status: "error",
+          id, timestamp: Date.now(), cmdId,
+          action: rule.action, status: "error",
           error: err.message ?? String(err),
         };
         setLogs((prev) => [...prev, entry]);
       }
     });
-
-    if (!storage) return;
-    storage.get(STORAGE_KEY).then((saved) => {
-      if (Array.isArray(saved) && saved.length > 0) {
-        setRules(saved);
-      }
-    });
-  }, []);
-
-  // 添加规则
-  const handleAddRule = useCallback((rule: HijackRule) => {
-    setRules((prev) => [...prev, rule]);
-  }, []);
-
-  // 删除规则
-  const handleDeleteRule = useCallback((id: string) => {
-    setRules((prev) => prev.filter((r) => r.id !== id));
-  }, []);
-
-  // 启动劫持
-  const handleStart = useCallback(() => {
-    if (rulesRef.current.length === 0) return;
-
-    const game = getGame();
-    const cmdIds = [...new Set(rulesRef.current.map((r) => r.cmdId))];
 
     // 持久化保存规则
     const storage = getStorage();
@@ -103,6 +116,7 @@ export default function App() {
       "intercept.start",
       { cmds: cmdIds, timeout: 10000 },
       (res: any) => {
+        console.log(res);
         if (!res?.success) {
           console.error("intercept.start 失败:", res);
           return;
@@ -167,6 +181,7 @@ export default function App() {
             rules={rules}
             onAddRule={handleAddRule}
             onDeleteRule={handleDeleteRule}
+            onUpdateRule={handleUpdateRule}
             hijacking={hijacking}
             onStart={handleStart}
             onStop={handleStop}
