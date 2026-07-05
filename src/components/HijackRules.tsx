@@ -11,8 +11,6 @@ interface Props {
   disabled: boolean;
 }
 
-let nextId = 1;
-
 export function HijackRules({ rules, onAddRule, onDeleteRule, hijacking, onStart, onStop, disabled }: Props) {
   const [cmdId, setCmdId] = useState("");
   const [action, setAction] = useState<"pass" | "modify" | "drop">("pass");
@@ -24,7 +22,7 @@ export function HijackRules({ rules, onAddRule, onDeleteRule, hijacking, onStart
     if (action === "modify" && !bodyHex.trim()) return;
 
     onAddRule({
-      id: `rule_${nextId++}`,
+      id: crypto.randomUUID(),
       cmdId: num,
       action,
       bodyHex: action === "modify" ? bodyHex.trim().replace(/\s/g, "") : undefined,
