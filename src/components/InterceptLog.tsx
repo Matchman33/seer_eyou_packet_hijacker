@@ -23,6 +23,7 @@ export function InterceptLog({ logs, onClear }: Props) {
         <table>
           <thead>
             <tr>
+              <th>方向</th>
               <th>时间</th>
               <th>事件 ID</th>
               <th>cmdId</th>
@@ -33,6 +34,7 @@ export function InterceptLog({ logs, onClear }: Props) {
           <tbody>
             {[...logs].reverse().map((entry) => (
               <tr key={entry.id} className={entry.status === "error" ? "row-error" : ""}>
+                <td className={`dir-${entry.direction}`}>{entry.direction === "recv" ? "收包" : "发包"}</td>
                 <td>{new Date(entry.timestamp).toLocaleTimeString()}</td>
                 <td><code>{entry.id}</code></td>
                 <td>{entry.cmdId}</td>

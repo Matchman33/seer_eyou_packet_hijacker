@@ -252,6 +252,9 @@ body {
   cursor: pointer;
 }
 
+.dir-recv { color: #2e7d32; font-weight: 500; }
+.dir-sent { color: #1565c0; font-weight: 500; }
+
 .btn-clear:hover {
   background: #eee;
   color: #555;

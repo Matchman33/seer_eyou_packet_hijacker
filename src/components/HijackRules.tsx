@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { HijackRule } from "../types";
+import type { HijackRule, InterceptDirection } from "../types";
 
 interface Props {
   rules: HijackRule[];
@@ -15,14 +15,15 @@ interface Props {
 export function HijackRules({ rules, onAddRule, onDeleteRule, onUpdateRule, hijacking, onStart, onStop, disabled }: Props) {
   const [cmdId, setCmdId] = useState("");
   const [action, setAction] = useState<"pass" | "modify" | "drop">("pass");
+  const [direction, setDirection] = useState<InterceptDirection>("recv");
   const [bodyHex, setBodyHex] = useState("");
 
   const handleAdd = () => {
     const num = parseInt(cmdId, 10);
     if (isNaN(num) || num <= 0) return;
     if (action === "modify" && !bodyHex.trim()) return;
-
     onAddRule({
+      direction,
       id: crypto.randomUUID(),
       cmdId: num,
       action,
@@ -51,6 +52,13 @@ export function HijackRules({ rules, onAddRule, onDeleteRule, onUpdateRule, hija
             />
           </label>
 
+           <label>
+             方向
+             <select value={direction} onChange={(e) => setDirection(e.target.value as InterceptDirection)} disabled={hijacking}>
+               <option value="recv">收包</option>
+               <option value="sent">发包</option>
+             </select>
+           </label>
           <label>
             动作
             <select value={action} onChange={(e) => setAction(e.target.value as any)} disabled={hijacking}>
@@ -102,6 +110,7 @@ export function HijackRules({ rules, onAddRule, onDeleteRule, onUpdateRule, hija
           <table>
             <thead>
               <tr>
+                <th>方向</th>
                 <th>cmdId</th>
                 <th>动作</th>
                 <th>Body</th>
@@ -111,6 +120,7 @@ export function HijackRules({ rules, onAddRule, onDeleteRule, onUpdateRule, hija
             <tbody>
               {rules.map((rule) => (
                 <tr key={rule.id}>
+                  <td className={`dir-${rule.direction}`}>{rule.direction === "recv" ? "收包" : "发包"}</td>
                   <td>{rule.cmdId}</td>
                   <td className={`action-${rule.action}`}>
                     {!hijacking ? (
