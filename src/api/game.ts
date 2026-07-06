@@ -11,7 +11,7 @@ import type { ParsedPacket } from "../types";
 declare global {
   interface Window {
     $game?: {
-      getGameClientInstance: (port?: number, ip?: string) => GameClient;
+      getGameClientInstance: (port?: number, ip?: string) => Promise<GameClient>;
       unpackPacket: (packet: string) => ParsedPacket;
       storage?: {
         get: (key: string) => Promise<any>;
@@ -68,11 +68,3 @@ export function getStorage() {
   return window.$game?.storage ?? null;
 }
 
-export function getGame(): GameClient {
-  if (instance) return instance;
-  if (!isElectron()) {
-    throw new Error("请在 Electron 客户端中打开此页面");
-  }
-  instance = window.$game!.getGameClientInstance();
-  return instance;
-}
