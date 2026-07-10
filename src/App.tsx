@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { HijackRules } from "./components/HijackRules";
 import { InterceptLog } from "./components/InterceptLog";
-import { GameClient, getStorage, isElectron, repackPacket } from "./api/game";
+import { GameClient, getStorage, isElectron } from "./api/game";
 import type {
   HijackRule,
   InterceptLogEntry,
@@ -25,7 +25,7 @@ function respond(
   try {
     let pkt: string | undefined;
     if (rule.action === "modify" && rule.bodyHex)
-      pkt = repackPacket(packet, rule.bodyHex);
+      pkt = rule.bodyHex;  // 直接使用用户输入的完整封包 hex
     game.emit(
       evt,
       { id, action: rule.action, ...(pkt ? { packet: pkt } : {}) },

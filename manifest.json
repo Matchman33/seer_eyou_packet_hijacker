@@ -1,0 +1,28 @@
+{
+  "id": "com.lx.packet_hijacker",
+  "type": "plugin",
+  "name": "封包劫持器",
+  "version": "3.0.0",
+  "description": "规则驱动封包劫持 — 预设 cmdId + 动作，自动拦截响应",
+  "author": "lx",
+  "tags": ["封包", "劫持"],
+  "onOpen": "openPage",
+  "entry": "index.js",
+  "ui": {
+    "pages": [
+      {
+        "id": "home",
+        "title": "封包劫持器",
+        "entry": "ui/index.html",
+        "window": { "width": 1000, "height": 700, "resizable": true }
+      }
+    ]
+  },
+  "menu": [
+    { "id": "root", "label": "封包劫持器", "command": "openPage" }
+  ],
+  "shortcuts": [
+    { "id": "f5-reload",   "key": "F5",  "command": "reload",         "scope": "window" },
+    { "id": "f12-devtools", "key": "F12", "command": "toggleDevTools", "scope": "window" }
+  ]
+}

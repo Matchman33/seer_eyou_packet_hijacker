@@ -70,12 +70,12 @@ export function HijackRules({ rules, onAddRule, onDeleteRule, onUpdateRule, hija
 
           {action === "modify" && (
             <label>
-              修改后 Body (hex)
+              完整封包 (hex)
               <input
                 type="text"
                 value={bodyHex}
                 onChange={(e) => setBodyHex(e.target.value)}
-                placeholder="输入替换 body 的 hex"
+                placeholder="输入完整封包 hex，直接发送给 DLL"
                 disabled={hijacking}
               />
             </label>
@@ -113,7 +113,7 @@ export function HijackRules({ rules, onAddRule, onDeleteRule, onUpdateRule, hija
                 <th>方向</th>
                 <th>cmdId</th>
                 <th>动作</th>
-                <th>Body</th>
+                <th>封包</th>
                 <th>操作</th>
               </tr>
             </thead>
