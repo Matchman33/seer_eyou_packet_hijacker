@@ -1,4 +1,4 @@
-export type InterceptDirection = "recv" | "sent";
+export type InterceptDirection = "recv" | "send";
 
 export interface HijackRule {
   id: string;

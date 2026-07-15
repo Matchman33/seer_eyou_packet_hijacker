@@ -56,7 +56,7 @@ export function HijackRules({ rules, onAddRule, onDeleteRule, onUpdateRule, hija
              方向
              <select value={direction} onChange={(e) => setDirection(e.target.value as InterceptDirection)} disabled={hijacking}>
                <option value="recv">收包</option>
-               <option value="sent">发包</option>
+               <option value="send">发包</option>
              </select>
            </label>
           <label>

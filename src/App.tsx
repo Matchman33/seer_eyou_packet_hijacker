@@ -1,57 +1,77 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { HijackRules } from "./components/HijackRules";
 import { InterceptLog } from "./components/InterceptLog";
-import { GameClient, getStorage, isElectron } from "./api/game";
-import type {
-  HijackRule,
-  InterceptLogEntry,
-  InterceptDirection,
-} from "./types";
+import {
+  GameHandle,
+  getStorage,
+  HijackResult,
+  isElectron,
+  PacketWatcher,
+  WatchPacket,
+} from "./api/game";
+import type { HijackRule, InterceptLogEntry } from "./types";
 
 type Tab = "rules" | "log";
 const STORAGE_KEY = "hijack_rules";
 
 function respond(
-  data: any,
+  data: WatchPacket,
   rules: HijackRule[],
-  game: any,
-  dir: InterceptDirection,
-  evt: string,
   setLogs: any,
-) {
-  const { id, cmdId, packet } = data;
-  const rule = rules.find((r) => r.cmdId === cmdId && r.direction === dir);
+): HijackResult {
+  const { requestId, cmdId, packet, direction } = data;
+  const rule = rules.find(
+    (r) => r.cmdId === cmdId && r.direction === direction,
+  );
   if (!rule) return;
   try {
     let pkt: string | undefined;
-    if (rule.action === "modify" && rule.bodyHex)
-      pkt = rule.bodyHex;  // 直接使用用户输入的完整封包 hex
-    game.emit(
-      evt,
-      { id, action: rule.action, ...(pkt ? { packet: pkt } : {}) },
-      (res: any) => {
-        setLogs((prev: InterceptLogEntry[]) => [
-          ...prev,
-          {
-            id,
-            timestamp: Date.now(),
-            cmdId,
-            direction: dir,
-            action: rule.action,
-            status: res?.success ? "handled" : "error",
-            error: res?.success ? undefined : JSON.stringify(res),
-          },
-        ]);
+    const res = { action: rule.action, packet: "" };
+
+    if (rule.action === "modify" && rule.bodyHex) {
+      pkt = rule.bodyHex;
+      res["packet"] = pkt;
+    } // 直接使用用户输入的完整封包 hex
+
+    setLogs((prev: InterceptLogEntry[]) => [
+      ...prev,
+      {
+        id: requestId,
+        timestamp: Date.now(),
+        cmdId,
+        direction: direction,
+        action: rule.action,
+        status: "handled",
+        error: undefined,
       },
-    );
+    ]);
+    return res;
+    // game.emit(
+    //   evt,
+    //   { id: requestId, action: rule.action, ...(pkt ? { packet: pkt } : {}) },
+    //   (res: any) => {
+    //     setLogs((prev: InterceptLogEntry[]) => [
+    //       ...prev,
+    //       {
+    //         id: requestId,
+    //         timestamp: Date.now(),
+    //         cmdId,
+    //         direction: direction,
+    //         action: rule.action,
+    //         status: res?.success ? "handled" : "error",
+    //         error: res?.success ? undefined : JSON.stringify(res),
+    //       },
+    //     ]);
+    //   },
+    // );
   } catch (err: any) {
     setLogs((prev: InterceptLogEntry[]) => [
       ...prev,
       {
-        id,
+        id: requestId,
         timestamp: Date.now(),
         cmdId,
-        direction: dir,
+        direction: direction,
         action: rule.action,
         status: "error",
         error: err.message,
@@ -67,14 +87,18 @@ export default function App() {
   const [logs, setLogs] = useState<InterceptLogEntry[]>([]);
   const [hijacking, setHijacking] = useState(false);
   const rulesRef = useRef<HijackRule[]>([]);
-  const gameRef = useRef<GameClient>(null);
+  const gameRef = useRef<GameHandle>(null);
+  const recvWatchRef = useRef<PacketWatcher>(null);
+  const sendWatchRef = useRef<PacketWatcher>(null);
 
   rulesRef.current = rules;
   useEffect(() => {
     const s = getStorage();
-    window.$game?.getGameClientInstance().then((g) => {
-      gameRef.current = g;
-    });
+    gameRef.current = window.$game?.getClient();
+
+    gameRef.current.connect();
+    gameRef.current.onWhenReady(() => console.log("game instance connect..."));
+
     if (s)
       s.get(STORAGE_KEY).then((v: any) => {
         if (Array.isArray(v)) setRules(v);
@@ -105,9 +129,8 @@ export default function App() {
     [],
   );
 
-  const handleStart = useCallback(() => {
+  const handleStart = useCallback(async () => {
     const game = gameRef.current;
-
     if (!rulesRef.current.length) return;
     if (!game) return;
     const storage = getStorage();
@@ -116,43 +139,34 @@ export default function App() {
     // 收包劫持
     const recv = rulesRef.current.filter((r) => r.direction === "recv");
     if (recv.length) {
-      game.on("game.packet.recv.intercepted", (d: any) =>
-        respond(
-          d,
-          rulesRef.current,
-          game,
-          "recv",
-          "intercept.response",
-          setLogs,
-        ),
-      );
-      game.emit(
-        "intercept.start",
-        { cmds: [...new Set(recv.map((r) => r.cmdId))], timeout: 10000 },
-        (res: any) => {
-          if (!res?.success) console.error("intercept.start fail", res);
+      recvWatchRef.current = await game.watch(
+        "hijack",
+        [...new Set(recv.map((r) => r.cmdId))],
+        "recv",
+        (data) => respond(data, rulesRef.current, setLogs),
+
+        {
+          timeout: 10000,
         },
       );
     }
 
     // 发包劫持
-    const sent = rulesRef.current.filter((r) => r.direction === "sent");
+    const sent = rulesRef.current.filter((r) => r.direction === "send");
     if (sent.length) {
-      game.on("game.packet.sent.intercepted", (d: any) =>
-        respond(
-          d,
-          rulesRef.current,
-          game,
-          "sent",
-          "sentIntercept.response",
-          setLogs,
-        ),
-      );
-      game.emit(
-        "sentIntercept.start",
-        { cmds: [...new Set(sent.map((r) => r.cmdId))], timeout: 10000 },
-        (res: any) => {
-          if (!res?.success) console.error("sentIntercept.start fail", res);
+      sendWatchRef.current = await game.watch(
+        "hijack",
+        [...new Set(sent.map((r) => r.cmdId))],
+        "send",
+        (data) =>
+          respond(
+            data,
+            rulesRef.current,
+
+            setLogs,
+          ),
+        {
+          timeout: 10000,
         },
       );
     }
@@ -161,12 +175,9 @@ export default function App() {
   }, []);
 
   const handleStop = useCallback(() => {
-    const game = gameRef.current;
-    if (!game) return;
-    game.emit("intercept.stop", {});
-    game.emit("sentIntercept.stop", {});
-    game.off("game.packet.recv.intercepted");
-    game.off("game.packet.sent.intercepted");
+    if (recvWatchRef.current) recvWatchRef.current.close();
+    if (sendWatchRef.current) sendWatchRef.current.close();
+
     setHijacking(false);
   }, []);
 
