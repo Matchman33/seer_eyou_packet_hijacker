@@ -1,10 +1,10 @@
 {
-  "id": "com.lx.packet_hijacker",
+  "id": "com.matchman33.packet_hijacker",
   "type": "plugin",
   "name": "封包劫持器",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "规则驱动封包劫持 — 预设 cmdId + 动作，自动拦截响应",
-  "author": "lx",
+  "author": "matchman33",
   "tags": ["封包", "劫持"],
   "onOpen": "openPage",
   "entry": "index.js",

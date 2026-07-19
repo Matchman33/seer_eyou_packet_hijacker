@@ -24,7 +24,7 @@ export interface PluginDefinition {
 // ==================== 元数据（manifest.json） ====================
 
 export interface PluginMeta {
-  /** 全局唯一标识，反向域名格式，如 com.lx.my_plugin */
+  /** 全局唯一标识，反向域名格式，如 com.matchman33.my_plugin */
   id: string;
   /** 显示名称 */
   name: string;

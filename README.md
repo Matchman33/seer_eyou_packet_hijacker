@@ -16,8 +16,8 @@
 游戏封包 → DLL Hook → TCP 3000 → 封包劫持器 → 按规则响应 → DLL → 游戏
 ```
 
-- **收包劫持**：`intercept.start` → `game.packet.recv.intercepted` → `intercept.response`
-- **发包劫持**：`sentIntercept.start` → `game.packet.sent.intercepted` → `sentIntercept.response`
+- **收包劫持**：
+- **发包劫持**：
 
 ## 响应动作
 
