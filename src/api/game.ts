@@ -238,20 +238,20 @@ declare global {
        * 封包反序列化：hex string → Packet
        */
       unpackPacket(hex: string): Packet;
+    };
 
-      /** 持久化 key-value 存储（存储位置：plugins/.storage/{pluginId}.json） */
-      storage: {
-        /** 读取键值 */
-        get(key: string): Promise<any>;
-        /** 写入键值（自动 JSON 序列化） */
-        set(key: string, value: any): Promise<void>;
-      };
+    /** 插件上下文存储（对应主进程 ctx.storage，存储位置：plugins/.storage/{pluginId}.json）*/
+    $storage: {
+      /** 读取键值 */
+      get(key: string): Promise<any>;
+      /** 写入键值（自动 JSON 序列化） */
+      set(key: string, value: any): Promise<void>;
     };
   }
 }
 
 export function getStorage() {
-  return window.$game?.storage ?? null;
+  return window.$storage ?? null;
 }
 
 export function isElectron(): boolean {
