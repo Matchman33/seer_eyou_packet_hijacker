@@ -1,80 +1,58 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { HijackRules } from "./components/HijackRules";
 import { InterceptLog } from "./components/InterceptLog";
-import {
-  GameHandle,
-  getStorage,
-  HijackResult,
-  isElectron,
-  PacketWatcher,
-  WatchPacket,
-} from "./api/game";
+import { GameHandle, getStorage, isElectron } from "./api/game";
 import type { HijackRule, InterceptLogEntry } from "./types";
+import type { HijackAction, PacketStream, WatchPacket } from "./api/plugin";
 
 type Tab = "rules" | "log";
 const STORAGE_KEY = "hijack_rules";
 
 function respond(
-  data: WatchPacket,
+  data: WatchPacket & { seq: number },
+  stream: PacketStream,
   rules: HijackRule[],
   setLogs: any,
-): HijackResult {
-  const { requestId, cmdId, packet, direction } = data;
+) {
+  const { cmdId, packet, direction, seq } = data;
   const rule = rules.find(
     (r) => r.cmdId === cmdId && r.direction === direction,
   );
-  if (!rule) return;
+
+  // 构造劫持决策，并通过 stream.ack(seq, action) 回执给 DLL
+  let action: HijackAction = { action: "pass" };
+  if (rule?.action === "drop") {
+    action = { action: "drop" };
+  } else if (rule?.action === "modify") {
+    // 直接使用用户输入的完整封包 hex
+    action = { action: "modify", packet: rule.bodyHex ?? packet };
+  }
+
   try {
-    let pkt: string | undefined;
-    const res = { action: rule.action, packet: "" };
-
-    if (rule.action === "modify" && rule.bodyHex) {
-      pkt = rule.bodyHex;
-      res["packet"] = pkt;
-    } // 直接使用用户输入的完整封包 hex
-
+    stream.ack(seq, action);
     setLogs((prev: InterceptLogEntry[]) => [
       ...prev,
       {
-        id: requestId,
+        id: String(seq),
         timestamp: Date.now(),
         cmdId,
-        direction: direction,
-        action: rule.action,
+        direction,
+        action: rule?.action ?? "pass",
         status: "handled",
         error: undefined,
       },
     ]);
-    return res;
-    // game.emit(
-    //   evt,
-    //   { id: requestId, action: rule.action, ...(pkt ? { packet: pkt } : {}) },
-    //   (res: any) => {
-    //     setLogs((prev: InterceptLogEntry[]) => [
-    //       ...prev,
-    //       {
-    //         id: requestId,
-    //         timestamp: Date.now(),
-    //         cmdId,
-    //         direction: direction,
-    //         action: rule.action,
-    //         status: res?.success ? "handled" : "error",
-    //         error: res?.success ? undefined : JSON.stringify(res),
-    //       },
-    //     ]);
-    //   },
-    // );
   } catch (err: any) {
     setLogs((prev: InterceptLogEntry[]) => [
       ...prev,
       {
-        id: requestId,
+        id: String(seq),
         timestamp: Date.now(),
         cmdId,
-        direction: direction,
-        action: rule.action,
+        direction,
+        action: rule?.action ?? "pass",
         status: "error",
-        error: err.message,
+        error: err?.message ?? String(err),
       },
     ]);
   }
@@ -88,16 +66,15 @@ export default function App() {
   const [hijacking, setHijacking] = useState(false);
   const rulesRef = useRef<HijackRule[]>([]);
   const gameRef = useRef<GameHandle>(null);
-  const recvWatchRef = useRef<PacketWatcher>(null);
-  const sendWatchRef = useRef<PacketWatcher>(null);
+  const recvWatchRef = useRef<PacketStream>(null);
+  const sendWatchRef = useRef<PacketStream>(null);
 
   rulesRef.current = rules;
   useEffect(() => {
     const s = getStorage();
-    gameRef.current = window.$game?.getClient();
+    gameRef.current = window.$game;
 
-    gameRef.current.connect();
-    gameRef.current.onWhenReady(() => console.log("game instance connect..."));
+    gameRef.current.onReady(() => console.log("game instance connect..."));
 
     if (s)
       s.get(STORAGE_KEY).then((v: any) => {
@@ -139,44 +116,41 @@ export default function App() {
     // 收包劫持
     const recv = rulesRef.current.filter((r) => r.direction === "recv");
     if (recv.length) {
-      recvWatchRef.current = await game.watch(
-        "hijack",
-        [...new Set(recv.map((r) => r.cmdId))],
-        "recv",
-        (data) => respond(data, rulesRef.current, setLogs),
-
-        {
-          timeout: 10000,
-        },
-      );
+      const stream = await game.streamOpen({
+        mode: "hijack",
+        cmds: [...new Set(recv.map((r) => r.cmdId))],
+        direction: "recv",
+        timeout: 10000,
+      });
+      recvWatchRef.current = stream;
+      stream.onData((pkt) => respond(pkt, stream, rulesRef.current, setLogs));
     }
 
     // 发包劫持
     const sent = rulesRef.current.filter((r) => r.direction === "send");
     if (sent.length) {
-      sendWatchRef.current = await game.watch(
-        "hijack",
-        [...new Set(sent.map((r) => r.cmdId))],
-        "send",
-        (data) =>
-          respond(
-            data,
-            rulesRef.current,
-
-            setLogs,
-          ),
-        {
-          timeout: 10000,
-        },
-      );
+      const stream = await game.streamOpen({
+        mode: "hijack",
+        cmds: [...new Set(sent.map((r) => r.cmdId))],
+        direction: "send",
+        timeout: 10000,
+      });
+      sendWatchRef.current = stream;
+      stream.onData((pkt) => respond(pkt, stream, rulesRef.current, setLogs));
     }
 
     setHijacking(true);
   }, []);
 
-  const handleStop = useCallback(() => {
-    if (recvWatchRef.current) recvWatchRef.current.close();
-    if (sendWatchRef.current) sendWatchRef.current.close();
+  const handleStop = useCallback(async () => {
+    if (recvWatchRef.current) {
+      await recvWatchRef.current.close().catch(() => {});
+      recvWatchRef.current = null;
+    }
+    if (sendWatchRef.current) {
+      await sendWatchRef.current.close().catch(() => {});
+      sendWatchRef.current = null;
+    }
 
     setHijacking(false);
   }, []);

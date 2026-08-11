@@ -7,13 +7,13 @@
   "author": "matchman33",
   "tags": ["封包", "劫持"],
   "onOpen": "openPage",
-  "entry": "index.js",
+  "entry": "index.cjs",
   "ui": {
     "pages": [
       {
         "id": "home",
         "title": "封包劫持器",
-        "entry": "ui/index.html",
+        "entry": "dist/index.html",
         "window": { "width": 1000, "height": 700, "resizable": true }
       }
     ]

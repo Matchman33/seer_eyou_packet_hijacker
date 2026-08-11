@@ -9,17 +9,11 @@
  */
 
 import { ParsedPacket } from "../types";
+import { PluginContext } from "./plugin";
 
 // ==================== 插件定义导出 ====================
 
-export interface PluginDefinition {
-  meta?: PluginMeta;
-  lifecycle?: Lifecycle;
-  commands?: Commands;
-  ui?: UIDefinition;
-  menu?: PluginMenuNode[];
-  shortcuts?: PluginShortcut[];
-}
+
 
 // ==================== 元数据（manifest.json） ====================
 
@@ -69,120 +63,10 @@ export interface Lifecycle {
 
 // ==================== 命令处理器 ====================
 
-export interface Commands {
-  [command: string]: (ctx: PluginContext, payload?: any) => any;
-}
-
-// ==================== PluginContext（宿主注入的能力） ====================
-
-export interface PluginContext {
-  /** 宿主环境信息 */
-  host: {
-    /** 宿主是否运行在开发模式 */
-    isDev: boolean;
-  };
-
-  /** 当前插件信息 */
-  plugin: {
-    /** 插件 ID */
-    id: string;
-    /** 插件目录的绝对路径 */
-    dir: string;
-  };
-
-  /** 日志接口 */
-  log: {
-    info(...args: any[]): void;
-    warn(...args: any[]): void;
-    error(...args: any[]): void;
-  };
-}
 
 // ==================== 游戏通信（GameHandle） ====================
 
-export interface GameHandle {
-  /**
-   * 注册 DLL 事件监听。
-   *
-   * 可订阅事件：
-   *   game.packet.recv              — 收到的封包
-   *   game.packet.sent              — 已发出的封包
-   *   game.packet.recv.intercepted  — 被劫持的收包
-   *   game.packet.sent.intercepted  — 被劫持的发包
-   *   game.login                    — 用户登录成功
-   */
-  on(eventName: string, callback: (data: any) => void): () => void;
-
-  /**
-   * 取消事件监听。推荐优先调用 on() 返回的取消函数，避免误删其他插件的同事件监听。
-   * 不传 callback 时会取消当前 GameHandle 上该事件的全部本地回调。
-   */
-  off(eventName: string, callback?: (data: any) => void): void;
-
-  /**
-   * 精准监听或劫持封包。
-   *
-   * 监听模式允许多个客户端监听同一个 cmdId：
-   *   const watcher = await game.watch("listen", [1001, 2002], "recv", (data) => {});
-   *
-   * 全量监听用于调试：
-   *   const watcher = await game.watch("listen", "all", "all", (data) => {});
-   *
-   * 劫持模式同一个 cmdId + direction 只能有一个客户端：
-   *   const watcher = await game.watch("hijack", [1001], "send", (data) => {
-   *     return { action: "drop" };
-   *   }, { timeout: 5000 });
-   *
-   * 注意：watch("hijack", "all", ...) 明确禁止。
-   */
-  watch(
-    mode: WatchMode,
-    cmdIds: WatchCmds,
-    direction: PacketDirection,
-    callback: (data: WatchPacket) => HijackResult,
-    options?: WatchOptions,
-  ): Promise<PacketWatcher>;
-
-  /**
-   * 向 DLL 发送命令。未连接时自动 connect() 并排队发送。
-   *
-   * 常用命令：
-   *   game.status           — 查询游戏状态
-   *   game.refresh          — 重置游戏状态
-   *   game.packet.send      — 发送封包 { packet: hex }
-   *   game.speed.set        — 设置倍速 { factor: number }
-   *
-   * 封包精准监听/劫持推荐使用 watch()，不要再手动组合 on + intercept.*。
-   *
-   * @param eventName 命令名
-   * @param params 参数对象
-   * @param callback 可选回调，收到 DLL 响应后执行。返回 { success, data?, error? }
-   */
-  emit(
-    eventName: string,
-    params?: any,
-    callback?: (res: { success: boolean; data?: any; error?: string }) => void,
-  ): void;
-
-  /** 显式建立 TCP 连接 */
-  connect(): void;
-
-  /** 断开 TCP 连接（同时停止自动重连） */
-  disconnect(): void;
-
-  /** Promise，等待连接就绪（TCP 连通 + DLL 握手完成） */
-  whenReady(): Promise<void>;
-
-  /** 连接就绪时触发，返回取消注册函数 */
-  onWhenReady(cb: () => void): () => void;
-
-  /** 连接关闭时触发，返回取消注册函数 */
-  onClosed(cb: () => void): () => void;
-
-  /** 当前连接状态 */
-  readonly status: "idle" | "connecting" | "running" | "closed";
-}
-
+export type GameHandle = PluginContext["game"];
 // ==================== 封包类型 ====================
 
 export interface PacketParams {
@@ -344,18 +228,7 @@ declare global {
   interface Window {
     /** 游戏通信接口 */
     /** 游戏通信接口 */
-    $game: {
-      /**
-       * 获取 DLL 通信客户端（同步，立即返回——TCP 连接需显式调用 connect()）。
-       *
-       * 用法：
-       *   const game = ctx.game.getClient();
-       *   game.on("game.packet.recv", handler); // 全量广播监听
-       *   const watcher = await game.watch("listen", [1001], "recv", handler);
-       *   game.connect();
-       */
-      getClient(port?: number, ip?: string): GameHandle;
-
+    $game: GameHandle & {
       /**
        * 封包序列化：Packet → hex string
        */
